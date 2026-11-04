@@ -17,7 +17,12 @@ env:
 
 jobs:
   forecast:
-    runs-on: ubuntu-latest
+    # Pinned, not ubuntu-latest. The cached R packages below are compiled
+    # binaries linked against this OS's system libraries (e.g. stringi needs
+    # ICU). When ubuntu-latest moved to a newer Ubuntu, the restored cache could
+    # no longer load ("libicui18n.so.74: cannot open shared object file") and the
+    # nightly run failed. Move to a newer image deliberately, not overnight.
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout whychusModel
         uses: actions/checkout@v6
@@ -92,14 +97,20 @@ jobs:
       - name: Install pak
         if: steps.check_dedupe.outputs.skip == 'false'
         run: Rscript -e 'install.packages("pak", repos = "https://cloud.r-project.org")'
+      # The OS version goes into the cache key so a cache built on one Ubuntu is
+      # never restored onto another (see runs-on above).
+      - name: Record OS version for the cache key
+        id: os
+        if: steps.check_dedupe.outputs.skip == 'false'
+        run: echo "ver=$(. /etc/os-release && echo "${ID}-${VERSION_ID}")" >> "$GITHUB_OUTPUT"
       - name: Cache R packages
         if: steps.check_dedupe.outputs.skip == 'false'
         uses: actions/cache@v5
         with:
           path: |
             ${{ env.R_LIBS_USER }}
-          key: r-4.4-pkgs-v3-${{ hashFiles('DESCRIPTION') }}
-          restore-keys: r-4.4-pkgs-v3-
+          key: r-4.4-${{ steps.os.outputs.ver }}-pkgs-v4-${{ hashFiles('DESCRIPTION') }}
+          restore-keys: r-4.4-${{ steps.os.outputs.ver }}-pkgs-v4-
       - name: Install dependencies
         if: steps.check_dedupe.outputs.skip == 'false'
         run: |
